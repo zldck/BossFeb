@@ -41,5 +41,10 @@ Configure these variables in Vercel for each deployment environment:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)
+- `NEXT_PUBLIC_SITE_URL` (the public app URL, for example `https://your-app.vercel.app`)
 
 The app includes the project's public Supabase URL and publishable key as a fallback for deployments that omit these variables.
+
+In the Supabase dashboard, add `NEXT_PUBLIC_SITE_URL/auth/callback` to Authentication
+under Redirect URLs, and set the Site URL to the same public app URL. This prevents
+email confirmation links from returning to `localhost`.

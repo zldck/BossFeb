@@ -4,9 +4,16 @@ import { supabaseConfig } from "@/lib/supabase/config";
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
+  const errorDescription =
+    request.nextUrl.searchParams.get("error_description");
 
   if (!code || !supabaseConfig.url || !supabaseConfig.anonKey) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set(
+      "error",
+      errorDescription || "Email confirmation link is invalid or has expired.",
+    );
+    return NextResponse.redirect(loginUrl);
   }
 
   const response = NextResponse.redirect(new URL("/", request.url));
@@ -21,6 +28,11 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  await supabase.auth.exchangeCodeForSession(code);
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("error", error.message);
+    return NextResponse.redirect(loginUrl);
+  }
   return response;
 }
