@@ -9,6 +9,7 @@ import {
   Filter,
   LayoutGrid,
   Mail,
+  Menu,
   MessageCircle,
   Plus,
   Search,
@@ -158,7 +159,7 @@ function MyWorkSection({
   ];
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto bg-white px-6 py-4">
+    <div className="min-h-0 flex-1 overflow-auto bg-white px-3 py-3 md:px-6 md:py-4">
       <label className="mb-4 flex h-9 w-[260px] items-center gap-2 rounded-md border border-slate-200 px-3">
         <Search size={14} className="text-slate-400" />
         <input
@@ -271,6 +272,7 @@ export default function BoardApp({
   const [items, setItems] = useState(initialItems);
   const [view, setView] = useState<"table" | "kanban">("table");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
@@ -291,61 +293,40 @@ export default function BoardApp({
   const [comments, setComments] = useState<TaskComment[]>([]);
 
   useEffect(() => {
-    try {
-      const savedItems = window.localStorage.getItem("bossfeb-items");
-      const savedGroups = window.localStorage.getItem("bossfeb-groups");
-      const savedBoards = window.localStorage.getItem("bossfeb-boards");
-      const savedMembers = window.localStorage.getItem("bossfeb-members");
-      const savedUser = window.localStorage.getItem("bossfeb-current-user");
-      const savedComments = window.localStorage.getItem("bossfeb-comments");
-      if (savedItems) {
-        setItems(JSON.parse(savedItems));
-      }
-      if (savedGroups) setGroups(JSON.parse(savedGroups));
-      if (savedBoards) setBoards(JSON.parse(savedBoards));
-      if (savedMembers) {
-        setMembers(JSON.parse(savedMembers));
-      }
-      if (savedUser) {
-        setCurrentUser(savedUser);
-      }
-      if (savedComments) setComments(JSON.parse(savedComments));
-    } catch {
-      // Keep the seed dataset if saved local data is invalid.
-    } finally {
-      setHydrated(true);
-    }
-  }, []);
+    if (!hydrated || !authEmail) return;
+    const prefix = `bossfeb:${encodeURIComponent(authEmail)}`;
+    window.localStorage.setItem(`${prefix}:items`, JSON.stringify(items));
+  }, [items, hydrated, authEmail]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem("bossfeb-items", JSON.stringify(items));
-  }, [items, hydrated]);
+    if (!hydrated || !authEmail) return;
+    const prefix = `bossfeb:${encodeURIComponent(authEmail)}`;
+    window.localStorage.setItem(`${prefix}:groups`, JSON.stringify(groups));
+  }, [groups, hydrated, authEmail]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem("bossfeb-groups", JSON.stringify(groups));
-  }, [groups, hydrated]);
+    if (!hydrated || !authEmail) return;
+    const prefix = `bossfeb:${encodeURIComponent(authEmail)}`;
+    window.localStorage.setItem(`${prefix}:boards`, JSON.stringify(boards));
+  }, [boards, hydrated, authEmail]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem("bossfeb-boards", JSON.stringify(boards));
-  }, [boards, hydrated]);
+    if (!hydrated || !authEmail) return;
+    const prefix = `bossfeb:${encodeURIComponent(authEmail)}`;
+    window.localStorage.setItem(`${prefix}:members`, JSON.stringify(members));
+  }, [members, hydrated, authEmail]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem("bossfeb-members", JSON.stringify(members));
-  }, [members, hydrated]);
+    if (!hydrated || !authEmail) return;
+    const prefix = `bossfeb:${encodeURIComponent(authEmail)}`;
+    window.localStorage.setItem(`${prefix}:current-user`, currentUser);
+  }, [currentUser, hydrated, authEmail]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem("bossfeb-current-user", currentUser);
-  }, [currentUser, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem("bossfeb-comments", JSON.stringify(comments));
-  }, [comments, hydrated]);
+    if (!hydrated || !authEmail) return;
+    const prefix = `bossfeb:${encodeURIComponent(authEmail)}`;
+    window.localStorage.setItem(`${prefix}:comments`, JSON.stringify(comments));
+  }, [comments, hydrated, authEmail]);
 
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
@@ -363,30 +344,68 @@ export default function BoardApp({
     const supabase = createBrowserClient();
     if (!supabase) return;
 
-    supabase.auth.getSession().then(({ data }) => {
-      const email = data.session?.user.email ?? "";
+    function loadAccount(email: string) {
       setAuthEmail(email);
       setCurrentUser(email);
-      if (email) {
-        setMembers((current) =>
-          current.includes(email) ? current : [...current, email],
-        );
+      setHydrated(false);
+
+      [
+        "bossfeb-items",
+        "bossfeb-groups",
+        "bossfeb-boards",
+        "bossfeb-members",
+        "bossfeb-current-user",
+        "bossfeb-comments",
+      ].forEach((key) => window.localStorage.removeItem(key));
+
+      if (!email) {
+        setItems(initialItems);
+        setGroups(initialGroups);
+        setBoards([board]);
+        setMembers([]);
+        setComments([]);
+        setHydrated(true);
+        return;
       }
+
+      const prefix = `bossfeb:${encodeURIComponent(email)}`;
+      try {
+        const savedItems = window.localStorage.getItem(`${prefix}:items`);
+        const savedGroups = window.localStorage.getItem(`${prefix}:groups`);
+        const savedBoards = window.localStorage.getItem(`${prefix}:boards`);
+        const savedMembers = window.localStorage.getItem(`${prefix}:members`);
+        const savedComments = window.localStorage.getItem(`${prefix}:comments`);
+
+        setItems(savedItems ? JSON.parse(savedItems) : initialItems);
+        setGroups(savedGroups ? JSON.parse(savedGroups) : initialGroups);
+        setBoards(savedBoards ? JSON.parse(savedBoards) : [board]);
+        setMembers(
+          savedMembers
+            ? JSON.parse(savedMembers)
+            : [email],
+        );
+        setComments(savedComments ? JSON.parse(savedComments) : []);
+      } catch {
+        setItems(initialItems);
+        setGroups(initialGroups);
+        setBoards([board]);
+        setMembers([email]);
+        setComments([]);
+      } finally {
+        setHydrated(true);
+      }
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      loadAccount(data.session?.user.email ?? "");
     });
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      const email = session?.user.email ?? "";
-      setAuthEmail(email);
-      setCurrentUser(email);
-      if (email) {
-        setMembers((current) =>
-          current.includes(email) ? current : [...current, email],
-        );
-      }
+      loadAccount(session?.user.email ?? "");
     });
 
     return () => data.subscription.unsubscribe();
-  }, []);
+  }, [board, initialGroups, initialItems]);
 
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -546,7 +565,7 @@ export default function BoardApp({
 
   return (
     <div className="h-screen overflow-hidden bg-[#f7f8fb] text-slate-800">
-      <nav className="absolute inset-y-0 left-0 z-20 flex w-[58px] flex-col items-center border-r border-slate-200 bg-white py-2">
+      <nav className="absolute inset-y-0 left-0 z-20 hidden w-[58px] flex-col items-center border-r border-slate-200 bg-white py-2 md:flex">
         <button className="mb-3 grid h-9 w-9 place-items-center text-lg font-black" title="BossFeb">
           <span className="text-[#ff3d71]">●</span><span className="-ml-1 text-[#ffcb00]">●</span><span className="-ml-1 text-[#00c875]">●</span>
         </button>
@@ -566,12 +585,24 @@ export default function BoardApp({
         </button>
       </nav>
 
-      <aside className={`${sidebarCollapsed ? "w-0" : "w-[198px]"} absolute inset-y-0 left-[58px] z-10 overflow-hidden border-r border-slate-200 bg-white transition-[width]`}>
+      {mobileMenuOpen && (
+        <button
+          aria-label="Close workspace menu"
+          onClick={() => setMobileMenuOpen(false)}
+          className="bossfeb-panel-backdrop fixed inset-0 z-40 bg-slate-900/25 md:hidden"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[280px] overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 md:absolute md:left-[58px] md:z-10 md:shadow-none ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full"} ${sidebarCollapsed ? "md:w-0" : "md:w-[198px]"} md:translate-x-0`}
+      >
         <div className="h-[52px] border-b border-slate-100 px-3 flex items-center">
           <div className="flex w-full items-center gap-2 text-sm font-semibold text-slate-700">
             Workspaces
             <button
-              onClick={() => setSidebarCollapsed(true)}
+              onClick={() => {
+                setSidebarCollapsed(true);
+                setMobileMenuOpen(false);
+              }}
               className="ml-auto grid h-7 w-7 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               title="Close workspace sidebar"
             >
@@ -586,10 +617,10 @@ export default function BoardApp({
             <ChevronDown size={12} className="ml-auto text-slate-400" />
           </button>
           <nav className="mt-3 space-y-0.5 text-xs">
-            <button onClick={() => { setActiveSection("board"); setSearch(""); }} className={`flex h-9 w-full items-center gap-2 rounded-md px-2.5 ${activeSection === "board" ? "bg-slate-50 font-semibold text-slate-800" : "text-slate-600 hover:bg-slate-50"}`}>
+            <button onClick={() => { setActiveSection("board"); setSearch(""); setMobileMenuOpen(false); }} className={`flex h-9 w-full items-center gap-2 rounded-md px-2.5 ${activeSection === "board" ? "bg-slate-50 font-semibold text-slate-800" : "text-slate-600 hover:bg-slate-50"}`}>
               <LayoutGrid size={15} /> Workspace home
             </button>
-            <button onClick={() => setActiveSection("my-work")} className={`flex h-9 w-full items-center gap-2 rounded-md px-2.5 ${activeSection === "my-work" ? "bg-slate-50 font-semibold text-slate-800" : "text-slate-600 hover:bg-slate-50"}`}>
+            <button onClick={() => { setActiveSection("my-work"); setMobileMenuOpen(false); }} className={`flex h-9 w-full items-center gap-2 rounded-md px-2.5 ${activeSection === "my-work" ? "bg-slate-50 font-semibold text-slate-800" : "text-slate-600 hover:bg-slate-50"}`}>
               <ClipboardCheck size={15} /> My work
             </button>
           </nav>
@@ -612,6 +643,7 @@ export default function BoardApp({
                   onClick={() => {
                     setActiveBoard(entry);
                     setActiveSection("board");
+                    setMobileMenuOpen(false);
                   }}
                   className="flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 text-xs font-semibold"
                 >
@@ -634,16 +666,24 @@ export default function BoardApp({
       {sidebarCollapsed && (
         <button
           onClick={() => setSidebarCollapsed(false)}
-          className="fixed left-[58px] top-[52px] z-30 grid h-8 w-7 place-items-center rounded-r-lg border border-l-0 border-slate-200 bg-white text-slate-400 shadow-sm hover:text-slate-700"
+          className="fixed left-[58px] top-[52px] z-30 hidden h-8 w-7 place-items-center rounded-r-lg border border-l-0 border-slate-200 bg-white text-slate-400 shadow-sm hover:text-slate-700 md:grid"
           title="Open workspace sidebar"
         >
           <ChevronRight size={15} />
         </button>
       )}
 
-      <main className="absolute inset-y-0 right-0 flex flex-col" style={{ left: sidebarCollapsed ? 58 : 256 }}>
-        <header className="h-[52px] shrink-0 border-b border-slate-200 bg-white px-5">
+      <main className={`absolute inset-y-0 left-0 right-0 flex flex-col md:left-[256px] ${sidebarCollapsed ? "md:left-[58px]" : ""}`}>
+        <header className="h-[52px] shrink-0 border-b border-slate-200 bg-white px-3 md:px-5">
           <div className="flex h-full items-center">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="mr-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 md:hidden"
+              title="Open menu"
+              aria-label="Open menu"
+            >
+              <Menu size={20} />
+            </button>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-[15px] font-bold tracking-tight text-slate-900">
@@ -653,7 +693,7 @@ export default function BoardApp({
               </div>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <label className="mr-2 flex h-8 w-[220px] items-center gap-2 rounded-md border border-slate-200 px-2.5">
+              <label className="mr-2 hidden h-8 w-[220px] items-center gap-2 rounded-md border border-slate-200 px-2.5 md:flex">
                 <Search size={13} className="text-slate-400" />
                 <input
                   value={search}
@@ -662,7 +702,7 @@ export default function BoardApp({
                   className="min-w-0 flex-1 text-xs outline-none"
                 />
               </label>
-              <button className="rounded-md p-2 text-slate-400 hover:bg-slate-100" aria-label="Notifications">
+              <button className="hidden rounded-md p-2 text-slate-400 hover:bg-slate-100 md:block" aria-label="Notifications">
                 <Bell size={18} />
               </button>
               {authEmail ? (
@@ -674,7 +714,7 @@ export default function BoardApp({
                     <span className="grid h-6 w-6 place-items-center rounded-full bg-blue-600 text-[9px] font-bold text-white">
                       {authEmail.slice(0, 2).toUpperCase()}
                     </span>
-                    <span className="max-w-[180px] truncate">{authEmail}</span>
+                    <span className="hidden max-w-[180px] truncate lg:block">{authEmail}</span>
                     <ChevronDown size={13} className="text-slate-400" />
                   </button>
                   {accountMenuOpen && (
@@ -708,24 +748,24 @@ export default function BoardApp({
               )}
               <button
                 onClick={() => setInviteModalOpen(true)}
-                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="hidden h-8 items-center gap-1.5 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 md:flex"
               >
                 <UserPlus size={14} />
                 Invite
               </button>
               <button
                 onClick={() => setModalOpen(true)}
-                className="flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 text-xs font-bold text-white shadow-sm shadow-violet-200 hover:bg-violet-700"
+                className="flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-2.5 text-xs font-bold text-white shadow-sm shadow-violet-200 hover:bg-violet-700 md:px-3.5"
               >
                 <Plus size={16} />
-                New Item
+                <span className="hidden md:inline">New Item</span>
               </button>
             </div>
           </div>
         </header>
 
         {activeSection === "board" ? (
-        <div className="flex h-[52px] shrink-0 items-center border-b border-slate-200 bg-white px-6">
+        <div className="flex h-[52px] shrink-0 items-center overflow-x-auto border-b border-slate-200 bg-white px-3 md:px-6">
           <div className="flex h-full items-center gap-1">
             <button
               onClick={() => setView("table")}
@@ -752,7 +792,7 @@ export default function BoardApp({
             </button>
             {!controlsCollapsed && (
             <>
-            <label className="flex h-8 w-44 items-center gap-2 rounded-md border border-slate-200 px-2.5">
+            <label className="hidden h-8 w-44 items-center gap-2 rounded-md border border-slate-200 px-2.5 md:flex">
               <Search size={14} className="text-slate-400" />
               <input
                 value={search}
@@ -1044,7 +1084,7 @@ export default function BoardApp({
           role="dialog"
           aria-modal="true"
         >
-          <aside onMouseDown={(event) => event.stopPropagation()} className="bossfeb-panel-enter flex h-full w-[430px] flex-col border-l border-slate-200 bg-white shadow-2xl">
+          <aside onMouseDown={(event) => event.stopPropagation()} className="bossfeb-panel-enter flex h-full w-full flex-col border-l border-slate-200 bg-white shadow-2xl md:w-[430px]">
             <div className="flex h-16 items-center border-b border-slate-200 px-5">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
